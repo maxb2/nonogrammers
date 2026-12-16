@@ -106,6 +106,227 @@ impl<'a> Lexer<'a> {
     }
 }
 
+struct NonogramRecord {
+    id: i32,
+    author_id: Option<i32>,
+    title: String,
+    author_name: Option<String>,
+    is_adult: bool,
+    column_count: i32,
+    rows_count: i32,
+    color_count: Option<i32>,
+    colors: Option<Vec<String>>,
+    column_cells: Vec<Vec<i32>>,
+    column_colors: Option<Vec<Vec<i32>>>,
+    row_cells: Vec<Vec<i32>>,
+    row_colors: Option<Vec<Vec<i32>>>,
+}
+
+enum Item<'a> {
+    Num(i32),
+    Text(&'a str),
+    Array(Vec<Item<'a>>),
+    Null,
+}
+
+struct Parser<'a> {
+    lexer: Lexer<'a>,
+    current_token: Token<'a>,
+}
+
+impl<'a> Parser<'a> {
+    fn new(input: &'a mut Input<'a>) -> Self {
+        let mut lexer = Lexer { chars: input };
+        let current_token = lexer.next_token();
+
+        Parser {
+            lexer,
+            current_token,
+        }
+    }
+
+    fn advance(&mut self) {
+        self.current_token = self.lexer.next_token();
+    }
+
+    fn maybe_num(&mut self) -> Result<Item, String> {
+        match self.current_token {
+            Token::Number(n) => {
+                self.advance();
+                Ok(Item::Num(n))
+            }
+            Token::Separator => {
+                self.advance();
+                Ok(Item::Null)
+            }
+            _ => Err(format!("Expected number, found {:?}", self.current_token)),
+        }
+    }
+
+    fn maybe_text(&mut self) -> Result<Item, String> {
+        match self.current_token {
+            Token::Text(text) => {
+                self.advance();
+                Ok(Item::Text(text))
+            }
+            Token::Separator => {
+                self.advance();
+                Ok(Item::Null)
+            }
+            _ => Err(format!("Expected text, found {:?}", self.current_token)),
+        }
+    }
+
+    fn num_array(&mut self) -> Result<Item, String> {
+        let mut num_array: Vec<Item> = Vec::new();
+        let mut current_step = 0;
+        loop {
+            match self.current_token {
+                Token::Number(n) => {
+                    self.advance();
+                    num_array.push(Item::Num(n));
+                }
+                Token::Comma => {
+                    self.advance();
+                    continue;
+                }
+                Token::Separator => {
+                    self.advance();
+                    break;
+                }
+                _ => {
+                    return Err(format!(
+                        "Error in array parse, got {:?}",
+                        self.current_token
+                    ));
+                }
+            }
+        }
+        Ok(Item::Array(num_array))
+    }
+
+    fn color_array(&mut self) -> Result<Item, String> {
+        // TODO: actually implement this. It always returns null for now.
+
+        loop {
+            match self.current_token {
+                Token::Separator => {
+                    self.advance();
+                    break;
+                }
+                _ => self.advance(),
+            }
+        }
+        Ok(Item::Null)
+    }
+
+    fn parse_one(&mut self) -> Result<NonogramRecord, String> {
+        loop {
+            match self.current_token {
+                Token::Number(_) => break,
+                _ => self.advance(),
+            }
+        }
+
+        let id = match self.maybe_num()? {
+            Item::Num(n) => n,
+            _ => return Err(format!(""))
+        };
+        let author_id = match self.maybe_num()? {
+            Item::Num(n) => Some(n),
+            _ => None
+        };
+        let title = match self.maybe_num()? {
+            Item::Text(n) => n.to_owned(),
+            _ => return Err(format!(""))
+        };
+        let author_name = match self.maybe_num()? {
+            Item::Text(n) => Some(n.to_owned()),
+            _ => None
+        };
+        let is_adult = match self.maybe_num()? {
+            Item::Num(_) => true,
+            _ => false,
+        };
+        let column_count = match self.maybe_num()? {
+            Item::Num(n) => n,
+            _ => return Err(format!("Column count is not a number")),
+        };
+        let rows_count = match self.maybe_num()? {
+            Item::Num(n) => n,
+            _ => return Err(format!("Rows count is not a number")),
+        };
+        let color_count = match self.maybe_num()? {
+            Item::Num(n) => Some(n),
+            _ => None,
+        };
+
+        let colors = None;
+
+        let color_array = self.color_array()?;
+
+        let mut column_cells: Vec<Vec<i32>> = Vec::new();
+
+        for _ in 0..column_count {
+            let mut x: Vec<i32> = Vec::new();
+            match self.num_array()? {
+                Item::Array(col_arr) => {
+                    col_arr.iter().for_each(|elem| match elem {
+                        Item::Num(n) => x.push(*n),
+                        _ => unreachable!(),
+                    });
+                }
+                _ => return Err(format!("error in parsing column_cells")),
+            }
+            column_cells.push(x);
+        }
+
+        let column_colors = None;
+
+        for _ in 0..column_count {
+            self.color_array()?;
+        }
+
+        let mut row_cells: Vec<Vec<i32>> = Vec::new();
+
+        for _ in 0..rows_count {
+            let mut x: Vec<i32> = Vec::new();
+            match self.num_array()? {
+                Item::Array(row_arr) => {
+                    row_arr.iter().for_each(|elem| match elem {
+                        Item::Num(n) => x.push(*n),
+                        _ => unreachable!(),
+                    });
+                }
+                _ => return Err(format!("error in parsing row_cells")),
+            }
+            row_cells.push(x);
+        }
+
+        let row_colors = None;
+
+        for _ in 0..rows_count {
+            self.color_array()?;
+        }
+
+        Ok(NonogramRecord {
+            id,
+            author_id,
+            title,
+            author_name,
+            is_adult,
+            column_count,
+            rows_count,
+            color_count,
+            colors,
+            column_cells,
+            column_colors,
+            row_cells,
+            row_colors,
+        })
+    }
+}
+
 fn main() -> std::io::Result<()> {
     let mut file = File::open("archive.nono")?;
     let mut contents = String::new();
